@@ -1,0 +1,26 @@
+# Build output
+build/
+out/
+cmake-build-*/
+*.o
+*.obj
+*.exe
+*.out
+*.pdb
+*.ilk
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+x64/
+Debug/
+Release/
+
+# VS Code / CLion
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
