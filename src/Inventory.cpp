@@ -7,6 +7,37 @@
 #include "Inventory.h"
 #include <iostream>
 
+// Initializes inventory with the movie theater's available products.
+Inventory::Inventory() {
+    stock = {
+        // Tickets
+        {"Adult Ticket", 100},
+        {"Child Ticket", 100},
+        {"Senior Ticket", 100},
+
+        // Popcorn
+        {"Small Popcorn", 50},
+        {"Medium Popcorn", 50},
+        {"Large Popcorn", 50},
+
+        // Drinks
+        {"Small Drink", 50},
+        {"Medium Drink", 50},
+        {"Large Drink", 50},
+        {"Bottled Water", 40},
+
+        // Candy
+        {"Reese's", 30},
+        {"Sour Patch Kids", 30},
+        {"Milk Duds", 30},
+
+        // Food
+        {"Hot Dog", 25},
+        {"Nachos", 25},
+        {"Pretzel", 25}
+    };
+}
+
 // Returns the available quantity of a product.
 int Inventory::checkInventory(const std::string& product) const {
     auto it = stock.find(product);
