@@ -1,11 +1,10 @@
-// Movie Theater Ordering System - Go Team Go (CIS164).
-// Entry point that ties the four sections together.
+// Overview: Movie Theater Ordering System - Go Team Go - Advanced C++ CIS164
+
 
 #include "Menu.h"
 #include "Order.h"
 #include "Inventory.h"
 #include "Payment.h"
-#include <cmath>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -14,6 +13,7 @@
 
 using namespace std;
 
+//keeps prompting the customer until they enter a number
 int readNumber() {
     int number;
     while (!(cin >> number)) {
@@ -27,19 +27,7 @@ int readNumber() {
     return number;
 }
 
-double readMoney() {
-    double amount;
-    while (!(cin >> amount)) {
-        if (cin.eof()) {
-            return 0.0;
-        }
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        cout << "Please enter an amount: $";
-    }
-    return amount;
-}
-
+//prints the numbered menu to the customer
 void printMenu(const vector<ConcessionItem*>& items, Inventory& inventory) {
     string lastCategory;
     for (size_t i = 0; i < items.size(); ++i) {
@@ -58,6 +46,7 @@ void printMenu(const vector<ConcessionItem*>& items, Inventory& inventory) {
     }
 }
 
+//shows the customers current order
 void printCart(const Order& order) {
     if (order.isEmpty()) {
         cout << "\nYour order is empty.\n";
@@ -79,6 +68,7 @@ void printCart(const Order& order) {
     cout << "----------------------\n";
 }
 
+//prints the combo deals to the customer
 void printDeals(const Order& order) {
     cout << "\n----- Combo deals -----\n";
     for (const Combo& combo : order.getAvailableCombos()) {
@@ -87,6 +77,8 @@ void printDeals(const Order& order) {
     cout << "Combos are added to your order automatically when it qualifies.\n";
 }
 
+//runs when customer chooses option 2 to add an item. prints the menu, asks
+//what they would like, checks that it's in stock, and adds it to the order
 void addItemToOrder(Order& order, const vector<ConcessionItem*>& items, Inventory& inventory) {
     printMenu(items, inventory);
     cout << "\nItem number to add (0 to go back): ";
@@ -108,7 +100,7 @@ void addItemToOrder(Order& order, const vector<ConcessionItem*>& items, Inventor
             cout << "Sorry, " << item->getName() << " is sold out.\n";
         } else {
             cout << "Sorry, we only have " << inStock << " " << item->getName()
-                 << " left, and they're all in your order.\n";
+            << " left, and they're all in your order.\n";
         }
         return;
     }
@@ -121,6 +113,8 @@ void addItemToOrder(Order& order, const vector<ConcessionItem*>& items, Inventor
     }
 }
 
+//when the customer chooses option 3 to remove an item, this allows them to make
+//changes to the cart
 void removeItemFromOrder(Order& order) {
     if (order.isEmpty()) {
         cout << "\nYour order is empty.\n";
@@ -145,84 +139,9 @@ void removeItemFromOrder(Order& order) {
     printCart(order);
 }
 
-void manageInventory(const vector<ConcessionItem*>& items, Inventory& inventory) {
-    cout << "\n===== Inventory =====\n";
-    inventory.displayInventory();
-
-    cout << "\nRestock an item? Enter its menu number (0 to go back): ";
-    int pick = readNumber();
-
-    if (pick == 0) {
-        return;
-    }
-    if (pick < 1 || pick > static_cast<int>(items.size())) {
-        cout << "There's no item " << pick << ".\n";
-        return;
-    }
-
-    cout << "How many " << items[pick - 1]->getName() << " to add: ";
-    int amount = readNumber();
-    if (amount < 1) {
-        cout << "Nothing added.\n";
-        return;
-    }
-
-    inventory.restockInventory(items[pick - 1]->getName(), amount);
-}
-
-void checkout(Order& order, Inventory& inventory, Payment& payment) {
-    if (order.isEmpty()) {
-        cout << "\nYour order is empty.\n";
-        return;
-    }
-
-    printCart(order);
-    double afterDiscount = order.getTotalAfterDiscount();
-    double tax = payment.calculateTax(afterDiscount);
-    double total = afterDiscount + tax;
-    cout << "Tax: $" << tax << "\n";
-    cout << "Total: $" << total << "\n";
-
-    cout << "\nPay with 1) Cash  2) Card  (0 to go back): ";
-    int method = readNumber();
-
-    string paymentType;
-    double amountPaid = 0.0;
-
-    if (method == 1) {
-        paymentType = "Cash";
-        cout << "Amount given: $";
-        amountPaid = readMoney();
-
-        if (lround(amountPaid * 100) < lround(total * 100)) {
-            cout << "Not enough money. The total is $" << total
-                 << ". Your order is still saved.\n";
-            return;
-        }
-    } else if (method == 2) {
-        paymentType = "Card";
-        amountPaid = total;
-    } else {
-        if (method != 0) {
-            cout << "Please choose 1 or 2.\n";
-        }
-        cout << "Checkout canceled. Your order is still saved.\n";
-        return;
-    }
-
-    for (const OrderLine& line : order.getItems()) {
-        inventory.updateInventory(line.item->getName(), line.quantity);
-    }
-
-    int receiptNumber = payment.recordSale(total);
-    payment.printReceipt(order, receiptNumber, paymentType, amountPaid);
-
-    order.clear();
-}
-
 int main() {
     cout << fixed << setprecision(2);
-    cout << "Movie Theater Ordering System\n";
+    cout << "Welcome to GTG Theaters!";
 
     Menu menu;
     menu.loadMenu();
@@ -236,7 +155,7 @@ int main() {
 
     int choice = -1;
     while (choice != 0) {
-        cout << "\n===== Main Menu =====\n"
+        cout << "\n===== How can we help you? =====\n"
              << "1) View the menu\n"
              << "2) Add an item\n"
              << "3) Remove an item\n"
@@ -249,35 +168,35 @@ int main() {
         choice = readNumber();
 
         switch (choice) {
-            case 1:
-                printMenu(items, inventory);
-                break;
-            case 2:
-                addItemToOrder(order, items, inventory);
-                break;
-            case 3:
-                removeItemFromOrder(order);
-                break;
-            case 4:
-                printCart(order);
-                break;
-            case 5:
-                printDeals(order);
-                break;
-            case 6:
-                checkout(order, inventory, payment);
-                break;
-            case 7:
-                manageInventory(items, inventory);
-                break;
-            case 0:
-                break;
-            default:
-                cout << "Please choose 0-7.\n";
+        case 1:
+            printMenu(items, inventory);
+            break;
+        case 2:
+            addItemToOrder(order, items, inventory);
+            break;
+        case 3:
+            removeItemFromOrder(order);
+            break;
+        case 4:
+            printCart(order);
+            break;
+        case 5:
+            printDeals(order);
+            break;
+        case 6:
+            payment.checkout(order, inventory);
+            break;
+        case 7:
+            inventory.displayInventory();
+            break;
+        case 0:
+            break;
+        default:
+            cout << "Please choose 0-7.\n";
         }
     }
 
     payment.printSalesReport();
-    cout << "Goodbye!\n";
+    cout << "Enjoy Your Movie!\n";
     return 0;
 }
