@@ -9,6 +9,8 @@
 
 #include <string>
 #include <map>
+#include <vector>
+#include "Product.h"
 
 class Inventory {
 private:
@@ -17,6 +19,7 @@ private:
 public:
     Inventory();
 
+    void loadInventory(const std::vector<ConcessionItem*>& items);
     int checkInventory(const std::string& product) const;
     bool updateInventory(const std::string& product, int quantity);
     void restockInventory(const std::string& product, int quantity);
