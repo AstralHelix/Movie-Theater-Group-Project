@@ -1,9 +1,9 @@
 // Overview: Movie Theater Ordering System - Go Team Go - Advanced C++ CIS164
 
 
+#include "Inventory.h"
 #include "Menu.h"
 #include "Order.h"
-#include "Inventory.h"
 #include "Payment.h"
 #include <iomanip>
 #include <iostream>
@@ -139,6 +139,7 @@ void removeItemFromOrder(Order& order) {
     printCart(order);
 }
 
+
 int main() {
     cout << fixed << setprecision(2);
     cout << "Welcome to GTG Theaters!";
@@ -198,5 +199,4 @@ int main() {
 
     payment.printSalesReport();
     cout << "Enjoy Your Movie!\n";
-    return 0;
-}
+
