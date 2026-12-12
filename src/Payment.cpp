@@ -1,8 +1,228 @@
-// Name: Payment.cpp
-// Date:
+// Name: Zachary Martin
+// Date: 12/12/2026
 // E-mail: zamartin1@dmacc.edu
-// Overview: Section 4 - Payments and Receipts (Zach).
+// Overview: Section 4 - Payments and Receipts.
+//           Checkout flow: check the order isn't empty and everything is still
+//           in stock, show the total with tax, collect cash or card, remove the
+//           items from inventory, print the receipt, save it for the sales
+//           report, and empty the cart.
 
 #include "Payment.h"
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <sstream>
 
-// TODO (Section 4)
+// Rounds to the nearest cent so tax and change never show fractions of a cent.
+static double roundCents(double amount) {
+    return std::round(amount * 100.0) / 100.0;
+}
+
+// Formats a dollar amount with two decimals, e.g. 4.5 -> "4.50".
+static string to_string_cents(double amount) {
+    ostringstream out;
+    out << fixed << setprecision(2) << amount;
+    return out.str();
+}
+
+double Payment::calculateTax(double amount) const {
+    return roundCents(amount * TAX_RATE);
+}
+
+bool Payment::checkout(Order& order, Inventory& inventory) {
+    if (order.isEmpty()) {
+        cout << "\nYour order is empty. Add something before checking out.\n";
+        return false;
+    }
+
+    // Make sure there is still enough stock for every line before taking money.
+    for (const OrderLine& line : order.getItems()) {
+        if (inventory.checkInventory(line.item->getName()) < line.quantity) {
+            cout << "\nSorry, we don't have enough " << line.item->getName()
+                 << " left. Please update your order.\n";
+            return false;
+        }
+    }
+
+    // Build the receipt from the order.
+    Receipt receipt;
+    for (const OrderLine& line : order.getItems()) {
+        receipt.lines.push_back({line.item->getName(), line.quantity, line.item->getPrice()});
+    }
+    receipt.combos   = order.getAppliedCombos();
+    receipt.subtotal = roundCents(order.getSubtotal());
+    receipt.discount = roundCents(order.getTotalDiscount());
+    receipt.tax      = calculateTax(order.getTotalAfterDiscount());
+    receipt.total    = roundCents(order.getTotalAfterDiscount() + receipt.tax);
+
+    cout << fixed << setprecision(2);
+    cout << "\n----- Checkout -----\n"
+         << "Subtotal:  $" << receipt.subtotal << "\n";
+    if (receipt.discount > 0) {
+        cout << "Combos:   -$" << receipt.discount << "\n";
+    }
+    cout << "Tax (7%):  $" << receipt.tax << "\n"
+         << "Total:     $" << receipt.total << "\n";
+
+    if (!collectPayment(receipt)) {
+        cout << "Checkout cancelled. Your order is still in your cart.\n";
+        return false;
+    }
+
+    // Payment went through: take the items out of inventory.
+    for (const OrderLine& line : order.getItems()) {
+        inventory.updateInventory(line.item->getName(), line.quantity);
+    }
+
+    receipt.receiptNumber = nextReceiptNumber++;
+    sales.push_back(receipt);
+    printReceipt(receipt);
+    order.clear();
+    return true;
+}
+
+// Asks for cash or card. Returns false if the customer cancels.
+bool Payment::collectPayment(Receipt& receipt) {
+    while (true) {
+        cout << "\nHow would you like to pay?\n"
+             << "1) Cash\n"
+             << "2) Card\n"
+             << "0) Cancel\n"
+             << "Choose: ";
+        int choice = readChoice();
+
+        if (choice == 0) {
+            return false;
+        }
+        if (choice == 2) {
+            receipt.paymentMethod = "Card";
+            receipt.amountTendered = receipt.total;   // card pays the exact amount
+            receipt.change = 0.0;
+            cout << "Card approved.\n";
+            return true;
+        }
+        if (choice == 1) {
+            cout << "Cash amount: $";
+            double cash = readAmount();
+            if (cash < 0) {
+                return false;   // input ended
+            }
+            if (roundCents(cash) < receipt.total) {
+                cout << "That's not enough. The total is $" << receipt.total << ".\n";
+                continue;
+            }
+            receipt.paymentMethod = "Cash";
+            receipt.amountTendered = roundCents(cash);
+            receipt.change = roundCents(cash - receipt.total);
+            return true;
+        }
+        cout << "Please choose 0, 1, or 2.\n";
+    }
+}
+
+// Prints one money row on the receipt with the amount right-aligned.
+static void printRow(const string& label, double amount, bool negative = false) {
+    string money = (negative ? "-$" : "$") + to_string_cents(amount);
+    cout << " " << left << setw(20) << label << right << setw(9) << money << "\n";
+}
+
+void Payment::printReceipt(const Receipt& receipt) const {
+    cout << fixed << setprecision(2);
+    cout << "\n==============================\n"
+         << "        GTG Theaters\n"
+         << "      Receipt #" << receipt.receiptNumber << "\n"
+         << "==============================\n";
+    for (const ReceiptLine& line : receipt.lines) {
+        printRow(to_string(line.quantity) + " x " + line.name, line.lineTotal());
+    }
+    cout << "------------------------------\n";
+    printRow("Subtotal", receipt.subtotal);
+    for (const Combo& combo : receipt.combos) {
+        printRow(combo.name, combo.discount, true);
+    }
+    printRow("Tax (7%)", receipt.tax);
+    printRow("TOTAL", receipt.total);
+    cout << "------------------------------\n"
+         << " Paid by " << receipt.paymentMethod << "\n";
+    if (receipt.paymentMethod == "Cash") {
+        printRow("Cash tendered", receipt.amountTendered);
+        printRow("Change", receipt.change);
+    }
+    cout << "==============================\n"
+         << "   Thanks for visiting GTG!\n"
+         << "==============================\n";
+}
+
+void Payment::printSalesReport() const {
+    cout << fixed << setprecision(2);
+    cout << "\n===== End of Session Sales Report =====\n";
+    if (sales.empty()) {
+        cout << "No sales this session.\n";
+        return;
+    }
+
+    double subtotal = 0, discounts = 0, tax = 0, revenue = 0, cash = 0, card = 0;
+    int itemsSold = 0;
+    map<string, int> soldByItem;
+
+    for (const Receipt& r : sales) {
+        subtotal  += r.subtotal;
+        discounts += r.discount;
+        tax       += r.tax;
+        revenue   += r.total;
+        (r.paymentMethod == "Cash" ? cash : card) += r.total;
+        for (const ReceiptLine& line : r.lines) {
+            itemsSold += line.quantity;
+            soldByItem[line.name] += line.quantity;
+        }
+    }
+
+    string bestSeller;
+    int bestCount = 0;
+    for (const auto& pair : soldByItem) {
+        if (pair.second > bestCount) {
+            bestSeller = pair.first;
+            bestCount = pair.second;
+        }
+    }
+
+    cout << "Transactions:      " << sales.size() << "\n"
+         << "Items sold:        " << itemsSold << "\n"
+         << "Sales before tax:  $" << subtotal << "\n"
+         << "Combo discounts:  -$" << discounts << "\n"
+         << "Tax collected:     $" << tax << "\n"
+         << "Total revenue:     $" << revenue << "\n"
+         << "  Cash:            $" << cash << "\n"
+         << "  Card:            $" << card << "\n"
+         << "Best seller:       " << bestSeller << " (" << bestCount << " sold)\n"
+         << "=======================================\n";
+}
+
+// Reads a whole number. Returns 0 (cancel) if input ends.
+int Payment::readChoice() {
+    int value;
+    while (!(cin >> value)) {
+        if (cin.eof()) {
+            return 0;
+        }
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        cout << "Please enter a number: ";
+    }
+    return value;
+}
+
+// Reads a dollar amount. Returns -1 if input ends.
+double Payment::readAmount() {
+    double value;
+    while (!(cin >> value) || value < 0) {
+        if (cin.eof()) {
+            return -1;
+        }
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        cout << "Please enter a dollar amount: $";
+    }
+    return value;
+}
