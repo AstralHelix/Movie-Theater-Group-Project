@@ -199,4 +199,4 @@ int main() {
 
     payment.printSalesReport();
     cout << "Enjoy Your Movie!\n";
-
+}
