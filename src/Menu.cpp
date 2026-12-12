@@ -1,8 +1,5 @@
-// Name: Menu.cpp
-// Date:
-// E-mail:
-// Overview: Section 1 - Menu and Product Management (Austin).
 
+MenuAndProjectMgmt
 #include "Menu.h"
 
 Menu::Menu(){
@@ -88,3 +85,4 @@ bool Menu::setAvailability(string name, bool flag){
     item -> setAvailable(flag);
     return true;
 }
+
