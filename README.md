@@ -37,6 +37,7 @@ g++ -std=c++17 -Wall -Iinclude src/*.cpp -o theater
 
 - **Register:** pick items from the menu, see the cart with combos applied automatically, pay by cash or card, and see the receipt.
 - **Inventory:** stock counts and restocking.
+- **Receipts:** every saved receipt, including ones from earlier sessions.
 - **Sales Report:** the end-of-session report, updated after every sale.
 
 The GUI only builds when Qt is installed. Without Qt, CMake builds the console app only.
@@ -51,6 +52,10 @@ The GUI only builds when Qt is installed. Without Qt, CMake builds the console a
 cmake -S . -B build -DCMAKE_PREFIX_PATH=C:/Qt/6.8.0/msvc2022_64
 cmake --build build
 ```
+
+## Saved receipts
+
+Every sale is saved as a text file, `receipt_<number>.txt`, in a `receipts` folder. The GUI keeps it next to `theater_gui.exe`; the console app uses the folder it's run from. Numbering continues from the highest saved receipt, so a new session never overwrites an old one. The sales report still covers the current session only.
 
 ## Workflow
 
