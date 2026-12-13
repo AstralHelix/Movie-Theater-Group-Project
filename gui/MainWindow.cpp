@@ -4,19 +4,25 @@
 // Overview: Builds the GUI window and connects the buttons to the Menu,
 //           Order, Inventory and Payment classes. Every change to the cart
 //           refreshes the cart table and the totals; every sale also
-//           refreshes the stock counts and the sales report.
+//           refreshes the stock counts, the saved receipts list and the
+//           sales report.
 
 #include "MainWindow.h"
 
 #include <QAbstractItemView>
 #include <QButtonGroup>
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -27,6 +33,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTreeWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 
 // Formats a dollar amount, e.g. 4.5 -> "$4.50".
@@ -53,9 +60,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     items = menu.getAllItems();
     inventory.loadInventory(items);
 
+    // Keep receipts next to the program so they're in the same place no
+    // matter where it's started from.
+    QString receiptFolder = QDir(QCoreApplication::applicationDirPath()).filePath("receipts");
+    payment.setReceiptFolder(QDir::toNativeSeparators(receiptFolder).toStdString());
+
     QTabWidget* tabs = new QTabWidget;
     tabs->addTab(buildRegisterTab(), "Register");
     tabs->addTab(buildInventoryTab(), "Inventory");
+    tabs->addTab(buildReceiptsTab(), "Receipts");
     tabs->addTab(buildSalesTab(), "Sales Report");
     setCentralWidget(tabs);
 
@@ -257,6 +270,41 @@ QWidget* MainWindow::buildInventoryTab() {
     return page;
 }
 
+QWidget* MainWindow::buildReceiptsTab() {
+    receiptList = new QListWidget;
+    receiptList->setMinimumWidth(260);
+    savedReceiptView = new QPlainTextEdit;
+    savedReceiptView->setReadOnly(true);
+    savedReceiptView->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    savedReceiptView->setPlaceholderText("Pick a receipt to view it.");
+
+    QPushButton* refreshButton = new QPushButton("Refresh");
+    QPushButton* folderButton = new QPushButton("Open receipts folder");
+    connect(receiptList, &QListWidget::currentRowChanged, this, &MainWindow::showSavedReceipt);
+    connect(refreshButton, &QPushButton::clicked, this, &MainWindow::refreshReceiptList);
+    connect(folderButton, &QPushButton::clicked, this, &MainWindow::openReceiptFolder);
+
+    QHBoxLayout* buttons = new QHBoxLayout;
+    buttons->addWidget(refreshButton);
+    buttons->addWidget(folderButton);
+
+    QWidget* left = new QWidget;
+    QVBoxLayout* leftLayout = new QVBoxLayout(left);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->addWidget(receiptList, 1);
+    leftLayout->addLayout(buttons);
+
+    QSplitter* splitter = new QSplitter;
+    splitter->addWidget(left);
+    splitter->addWidget(savedReceiptView);
+    splitter->setStretchFactor(1, 1);
+
+    QWidget* page = new QWidget;
+    QVBoxLayout* layout = new QVBoxLayout(page);
+    layout->addWidget(splitter);
+    return page;
+}
+
 QWidget* MainWindow::buildSalesTab() {
     reportView = new QPlainTextEdit;
     reportView->setReadOnly(true);
@@ -380,10 +428,45 @@ void MainWindow::refreshReport() {
     reportView->setPlainText(qstr(payment.formatSalesReport()));
 }
 
+void MainWindow::refreshReceiptList() {
+    // Keep the same receipt selected after a refresh, if it's still there.
+    int keepNumber = -1;
+    if (receiptList->currentItem() != nullptr) {
+        keepNumber = receiptList->currentItem()->data(Qt::UserRole).toInt();
+    }
+
+    receiptList->blockSignals(true);
+    receiptList->clear();
+    for (int number : payment.listSavedReceipts()) {
+        QFileInfo file(qstr(payment.getReceiptPath(number)));
+        QListWidgetItem* row = new QListWidgetItem(
+            "Receipt #" + QString::number(number) + "    "
+            + file.lastModified().toString("MM/dd/yyyy h:mm AP"));
+        row->setData(Qt::UserRole, number);
+        receiptList->addItem(row);
+        if (number == keepNumber) {
+            receiptList->setCurrentItem(row);
+        }
+    }
+    receiptList->blockSignals(false);
+
+    if (receiptList->count() == 0) {
+        savedReceiptView->clear();
+        savedReceiptView->setPlaceholderText("No saved receipts yet. They're saved to:\n"
+                                             + qstr(payment.getReceiptFolder()));
+    } else {
+        if (receiptList->currentRow() < 0) {
+            receiptList->setCurrentRow(0);   // newest
+        }
+        showSavedReceipt();
+    }
+}
+
 void MainWindow::refreshAll() {
     refreshMenu();
     refreshCart();
     refreshInventory();
+    refreshReceiptList();
     refreshReport();
 }
 
@@ -517,7 +600,33 @@ void MainWindow::pay() {
     if (receipt.paymentMethod == "Cash") {
         done += " Change due: " + money(receipt.change);
     }
+    if (!payment.lastReceiptSaved()) {
+        QMessageBox::warning(this, "Receipt not saved",
+                             "The sale went through, but the receipt file couldn't be saved.\n\n"
+                             + qstr(payment.getLastSaveMessage()));
+    }
     statusBar()->showMessage(done);
+}
+
+void MainWindow::showSavedReceipt() {
+    QListWidgetItem* row = receiptList->currentItem();
+    if (row == nullptr) {
+        savedReceiptView->clear();
+        return;
+    }
+    int number = row->data(Qt::UserRole).toInt();
+    std::string text = payment.loadSavedReceipt(number);
+    if (text.empty()) {
+        savedReceiptView->setPlainText("Couldn't open " + qstr(payment.getReceiptPath(number)));
+    } else {
+        savedReceiptView->setPlainText(qstr(text));
+    }
+}
+
+void MainWindow::openReceiptFolder() {
+    QDir folder(qstr(payment.getReceiptFolder()));
+    folder.mkpath(".");
+    QDesktopServices::openUrl(QUrl::fromLocalFile(folder.absolutePath()));
 }
 
 void MainWindow::restockSelected() {

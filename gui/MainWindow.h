@@ -6,6 +6,7 @@
 //             Register  - menu, cart with live combo discounts, cash/card
 //                         checkout and the receipt for the last sale
 //             Inventory - stock counts and restocking (manager)
+//             Receipts  - every saved receipt, including past sessions
 //             Sales     - the end-of-session sales report
 //           It uses the same Menu, Order, Inventory and Payment classes as
 //           the console app, so both follow the same rules.
@@ -23,6 +24,7 @@
 
 class QDoubleSpinBox;
 class QLabel;
+class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QRadioButton;
@@ -47,6 +49,8 @@ private slots:
     void payExact();
     void pay();
     void restockSelected();
+    void showSavedReceipt();
+    void openReceiptFolder();
 
 private:
     // The four sections' classes. The window owns them for the session.
@@ -80,11 +84,16 @@ private:
     QTableWidget* inventoryTable;
     QSpinBox* restockSpin;
 
+    // Receipts tab
+    QListWidget* receiptList;
+    QPlainTextEdit* savedReceiptView;
+
     // Sales tab
     QPlainTextEdit* reportView;
 
     QWidget* buildRegisterTab();
     QWidget* buildInventoryTab();
+    QWidget* buildReceiptsTab();
     QWidget* buildSalesTab();
 
     void refreshMenu();
@@ -92,6 +101,7 @@ private:
     void refreshTotals();
     void refreshInventory();
     void refreshReport();
+    void refreshReceiptList();
     void refreshAll();
 
     ConcessionItem* selectedMenuItem() const;

@@ -4,7 +4,8 @@
 // Overview: Section 4 - Payments and Receipts.
 //           Payment takes the customer's Order at checkout, adds tax, takes
 //           cash or card, removes the items from Inventory, prints a receipt,
-//           and keeps every receipt for the end-of-session sales report.
+//           saves it as a text file, and keeps every receipt for the
+//           end-of-session sales report.
 
 #ifndef PAYMENT_H
 #define PAYMENT_H
@@ -35,11 +36,15 @@ struct Receipt {
     string paymentMethod;
     double amountTendered = 0.0;
     double change = 0.0;
+    string timestamp;   // date and time of the sale, e.g. "12/12/2026 11:04 PM"
 };
 
 class Payment {
 public:
     static constexpr double TAX_RATE = 0.07;   // 7% sales tax
+
+    // Saves receipts to the "receipts" folder in the working directory.
+    Payment();
 
     // Runs the whole checkout. Returns true if the sale went through.
     bool checkout(Order& order, Inventory& inventory);
@@ -71,12 +76,34 @@ public:
     string formatReceipt(const Receipt& receipt) const;
     string formatSalesReport() const;
 
+    // Saved receipts. Every finished sale is also written to its own text
+    // file, receipt_<number>.txt, in the receipt folder. Setting the folder
+    // continues numbering after the highest receipt already saved there, so
+    // a new session never overwrites an old receipt.
+    void setReceiptFolder(const string& folder);
+    const string& getReceiptFolder() const { return receiptFolder; }
+    string getReceiptPath(int receiptNumber) const;
+
+    // Receipt numbers saved in the folder, newest first.
+    vector<int> listSavedReceipts() const;
+
+    // The text of a saved receipt, or "" if it can't be read.
+    string loadSavedReceipt(int receiptNumber) const;
+
+    // Whether the last sale's receipt was saved, and where (or why not).
+    bool lastReceiptSaved() const { return lastSaveOk; }
+    const string& getLastSaveMessage() const { return lastSaveMessage; }
+
 private:
     int nextReceiptNumber = 1001;
     vector<Receipt> sales;
+    string receiptFolder;
+    bool lastSaveOk = false;
+    string lastSaveMessage;
 
     bool collectPayment(Receipt& receipt);
     void finishSale(Order& order, Inventory& inventory, Receipt& receipt);
+    void saveReceipt(const Receipt& receipt);
     static int readChoice();
     static double readAmount();
 };

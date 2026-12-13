@@ -1,3 +1,6 @@
+# Receipts saved by the app when run from the project folder
+receipts/
+
 # Build output
 build/
 out/

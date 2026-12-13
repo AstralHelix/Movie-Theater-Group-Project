@@ -8,11 +8,17 @@
 //           report, and empty the cart.
 
 #include "Payment.h"
+#include <algorithm>
 #include <cmath>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <sstream>
+
+namespace fs = std::filesystem;
 
 // Rounds to the nearest cent so tax and change never show fractions of a cent.
 static double roundCents(double amount) {
@@ -24,6 +30,110 @@ static string to_string_cents(double amount) {
     ostringstream out;
     out << fixed << setprecision(2) << amount;
     return out.str();
+}
+
+// The current date and time, e.g. "12/12/2026 11:04 PM".
+static string currentTimestamp() {
+    time_t now = time(nullptr);
+    tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    ostringstream out;
+    out << put_time(&local, "%m/%d/%Y %I:%M %p");
+    return out.str();
+}
+
+// Reads the number out of a file name like "receipt_1001.txt".
+// Returns -1 if the file isn't a receipt.
+static int receiptNumberFromFile(const fs::path& file) {
+    const string prefix = "receipt_";
+    const string suffix = ".txt";
+    string name = file.filename().string();
+
+    if (name.size() <= prefix.size() + suffix.size() ||
+        name.compare(0, prefix.size(), prefix) != 0 ||
+        name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) {
+        return -1;
+    }
+    string digits = name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+    if (digits.size() > 9 || digits.find_first_not_of("0123456789") != string::npos) {
+        return -1;
+    }
+    return stoi(digits);
+}
+
+Payment::Payment() {
+    setReceiptFolder("receipts");
+}
+
+void Payment::setReceiptFolder(const string& folder) {
+    receiptFolder = folder;
+    vector<int> saved = listSavedReceipts();
+    if (!saved.empty() && saved.front() >= nextReceiptNumber) {
+        nextReceiptNumber = saved.front() + 1;
+    }
+}
+
+string Payment::getReceiptPath(int receiptNumber) const {
+    fs::path file = fs::path(receiptFolder) / ("receipt_" + to_string(receiptNumber) + ".txt");
+    return file.string();
+}
+
+vector<int> Payment::listSavedReceipts() const {
+    vector<int> numbers;
+    try {
+        if (!fs::is_directory(receiptFolder)) {
+            return numbers;
+        }
+        for (const fs::directory_entry& entry : fs::directory_iterator(receiptFolder)) {
+            if (!entry.is_regular_file()) {
+                continue;
+            }
+            int number = receiptNumberFromFile(entry.path());
+            if (number > 0) {
+                numbers.push_back(number);
+            }
+        }
+    } catch (const fs::filesystem_error&) {
+        // Folder can't be read: show whatever was found so far.
+    }
+    sort(numbers.begin(), numbers.end(), greater<int>());   // newest first
+    return numbers;
+}
+
+string Payment::loadSavedReceipt(int receiptNumber) const {
+    ifstream file(getReceiptPath(receiptNumber));
+    if (!file) {
+        return "";
+    }
+    ostringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+// Writes the receipt to receipt_<number>.txt. A failed save doesn't undo the
+// sale; it's reported through lastReceiptSaved() / getLastSaveMessage().
+void Payment::saveReceipt(const Receipt& receipt) {
+    string path = getReceiptPath(receipt.receiptNumber);
+    std::error_code error;
+    fs::create_directories(receiptFolder, error);
+
+    ofstream file(path);
+    if (error || !file) {
+        lastSaveOk = false;
+        lastSaveMessage = "Couldn't save receipt #" + to_string(receipt.receiptNumber)
+                          + " to " + path;
+        return;
+    }
+    file << formatReceipt(receipt);
+    file.close();
+
+    lastSaveOk = !file.fail();
+    lastSaveMessage = lastSaveOk ? "Receipt saved to " + path
+                                 : "Couldn't write receipt to " + path;
 }
 
 double Payment::calculateTax(double amount) const {
@@ -60,7 +170,9 @@ void Payment::finishSale(Order& order, Inventory& inventory, Receipt& receipt) {
         inventory.updateInventory(line.item->getName(), line.quantity);
     }
     receipt.receiptNumber = nextReceiptNumber++;
+    receipt.timestamp = currentTimestamp();
     sales.push_back(receipt);
+    saveReceipt(receipt);
     order.clear();
 }
 
@@ -128,6 +240,7 @@ bool Payment::checkout(Order& order, Inventory& inventory) {
 
     finishSale(order, inventory, receipt);
     printReceipt(receipt);
+    cout << getLastSaveMessage() << "\n";
     return true;
 }
 
@@ -181,8 +294,13 @@ string Payment::formatReceipt(const Receipt& receipt) const {
     out << fixed << setprecision(2);
     out << "==============================\n"
         << "        GTG Theaters\n"
-        << "      Receipt #" << receipt.receiptNumber << "\n"
-        << "==============================\n";
+        << "      Receipt #" << receipt.receiptNumber << "\n";
+    if (!receipt.timestamp.empty()) {
+        // Center the date and time under the receipt number.
+        size_t pad = receipt.timestamp.size() < 30 ? (30 - receipt.timestamp.size()) / 2 : 0;
+        out << string(pad, ' ') << receipt.timestamp << "\n";
+    }
+    out << "==============================\n";
     for (const ReceiptLine& line : receipt.lines) {
         writeRow(out, to_string(line.quantity) + " x " + line.name, line.lineTotal());
     }
