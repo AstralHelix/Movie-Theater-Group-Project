@@ -40,8 +40,8 @@ void printMenu(const vector<ConcessionItem*>& items, Inventory& inventory) {
                        inventory.checkInventory(items[i]->getName()) <= 0;
 
         cout << "  " << right << setw(2) << (i + 1) << ") "
-             << left << setw(18) << items[i]->getDisplayText()
-             << right << "$" << items[i]->getPrice()
+             << left << setw(40) << items[i]->getDisplayText()
+             << right
              << (soldOut ? "  SOLD OUT" : "") << "\n";
     }
 }
