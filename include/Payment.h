@@ -50,13 +50,33 @@ public:
     double calculateTax(double amount) const;
     const vector<Receipt>& getSales() const { return sales; }
 
-    // TODO (Section 4): total + receipt GUI panel
+    // Checkout in steps, with no console input, so the GUI can use the same
+    // rules as the console. checkout() above is built from these too.
+
+    // Returns "" if every line in the order is in stock, otherwise a message.
+    string checkStock(const Order& order, const Inventory& inventory) const;
+
+    // Builds a receipt for the order: lines, combos, subtotal, tax and total.
+    // It has no receipt number or payment yet.
+    Receipt buildReceipt(const Order& order) const;
+
+    // Takes payment and finishes the sale: removes the items from inventory,
+    // numbers and saves the receipt, and empties the cart. method is "Cash"
+    // or "Card" (tendered is ignored for card). Returns false and sets error
+    // if the order is empty, something is out of stock, or the cash is short.
+    bool completeSale(Order& order, Inventory& inventory, const string& method,
+                      double tendered, Receipt& receipt, string& error);
+
+    // The receipt and sales report as text, for the console or a GUI.
+    string formatReceipt(const Receipt& receipt) const;
+    string formatSalesReport() const;
 
 private:
     int nextReceiptNumber = 1001;
     vector<Receipt> sales;
 
     bool collectPayment(Receipt& receipt);
+    void finishSale(Order& order, Inventory& inventory, Receipt& receipt);
     static int readChoice();
     static double readAmount();
 };

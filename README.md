@@ -31,6 +31,27 @@ theater/
 g++ -std=c++17 -Wall -Iinclude src/*.cpp -o theater
 ```
 
+## Qt GUI (`theater_gui`)
+
+`gui/` has a Qt Widgets version of the app. It uses the same Menu, Order, Inventory and Payment classes as the console app, so both follow the same rules. Tabs:
+
+- **Register:** pick items from the menu, see the cart with combos applied automatically, pay by cash or card, and see the receipt.
+- **Inventory:** stock counts and restocking.
+- **Sales Report:** the end-of-session report, updated after every sale.
+
+The GUI only builds when Qt is installed. Without Qt, CMake builds the console app only.
+
+**Setup (Windows, once):**
+1. Install Qt 6 with the Qt Online Installer (qt.io/download-qt-installer). Under your Qt version, tick **MSVC 2022 64-bit**.
+2. In Visual Studio, open this folder, then **Project → CMake Settings**. Under **CMake variables and cache**, set `CMAKE_PREFIX_PATH` to your Qt kit, e.g. `C:/Qt/6.8.0/msvc2022_64`. Save.
+3. Choose `theater_gui.exe` as the startup item and run. The build copies the Qt DLLs next to the .exe.
+
+**Command line:**
+```
+cmake -S . -B build -DCMAKE_PREFIX_PATH=C:/Qt/6.8.0/msvc2022_64
+cmake --build build
+```
+
 ## Workflow
 
 1. Never commit directly to `main`.
@@ -47,6 +68,6 @@ g++ -std=c++17 -Wall -Iinclude src/*.cpp -o theater
 
 ## Open decisions
 
-- GUI library
+- GUI library (Qt proposed on the `qt-gui` branch)
 - Tax rate
 - Which combo deals to offer

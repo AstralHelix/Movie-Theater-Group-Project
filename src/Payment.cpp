@@ -30,22 +30,17 @@ double Payment::calculateTax(double amount) const {
     return roundCents(amount * TAX_RATE);
 }
 
-bool Payment::checkout(Order& order, Inventory& inventory) {
-    if (order.isEmpty()) {
-        cout << "\nYour order is empty. Add something before checking out.\n";
-        return false;
-    }
-
-    // Make sure there is still enough stock for every line before taking money.
+string Payment::checkStock(const Order& order, const Inventory& inventory) const {
     for (const OrderLine& line : order.getItems()) {
         if (inventory.checkInventory(line.item->getName()) < line.quantity) {
-            cout << "\nSorry, we don't have enough " << line.item->getName()
-                 << " left. Please update your order.\n";
-            return false;
+            return "Sorry, we don't have enough " + line.item->getName()
+                   + " left. Please update your order.";
         }
     }
+    return "";
+}
 
-    // Build the receipt from the order.
+Receipt Payment::buildReceipt(const Order& order) const {
     Receipt receipt;
     for (const OrderLine& line : order.getItems()) {
         receipt.lines.push_back({line.item->getName(), line.quantity, line.item->getPrice()});
@@ -55,6 +50,67 @@ bool Payment::checkout(Order& order, Inventory& inventory) {
     receipt.discount = roundCents(order.getTotalDiscount());
     receipt.tax      = calculateTax(order.getTotalAfterDiscount());
     receipt.total    = roundCents(order.getTotalAfterDiscount() + receipt.tax);
+    return receipt;
+}
+
+// Payment went through: take the items out of inventory, number and save the
+// receipt, and empty the cart.
+void Payment::finishSale(Order& order, Inventory& inventory, Receipt& receipt) {
+    for (const OrderLine& line : order.getItems()) {
+        inventory.updateInventory(line.item->getName(), line.quantity);
+    }
+    receipt.receiptNumber = nextReceiptNumber++;
+    sales.push_back(receipt);
+    order.clear();
+}
+
+bool Payment::completeSale(Order& order, Inventory& inventory, const string& method,
+                           double tendered, Receipt& receipt, string& error) {
+    if (order.isEmpty()) {
+        error = "The order is empty. Add something before checking out.";
+        return false;
+    }
+    error = checkStock(order, inventory);
+    if (!error.empty()) {
+        return false;
+    }
+
+    receipt = buildReceipt(order);
+    if (method == "Card") {
+        receipt.paymentMethod  = "Card";
+        receipt.amountTendered = receipt.total;   // card pays the exact amount
+        receipt.change         = 0.0;
+    } else if (method == "Cash") {
+        if (roundCents(tendered) < receipt.total) {
+            error = "That's not enough cash. The total is $" + to_string_cents(receipt.total) + ".";
+            return false;
+        }
+        receipt.paymentMethod  = "Cash";
+        receipt.amountTendered = roundCents(tendered);
+        receipt.change         = roundCents(tendered - receipt.total);
+    } else {
+        error = "Choose cash or card.";
+        return false;
+    }
+
+    finishSale(order, inventory, receipt);
+    return true;
+}
+
+bool Payment::checkout(Order& order, Inventory& inventory) {
+    if (order.isEmpty()) {
+        cout << "\nYour order is empty. Add something before checking out.\n";
+        return false;
+    }
+
+    // Make sure there is still enough stock for every line before taking money.
+    string stockError = checkStock(order, inventory);
+    if (!stockError.empty()) {
+        cout << "\n" << stockError << "\n";
+        return false;
+    }
+
+    Receipt receipt = buildReceipt(order);
 
     cout << fixed << setprecision(2);
     cout << "\n----- Checkout -----\n"
@@ -70,15 +126,8 @@ bool Payment::checkout(Order& order, Inventory& inventory) {
         return false;
     }
 
-    // Payment went through: take the items out of inventory.
-    for (const OrderLine& line : order.getItems()) {
-        inventory.updateInventory(line.item->getName(), line.quantity);
-    }
-
-    receipt.receiptNumber = nextReceiptNumber++;
-    sales.push_back(receipt);
+    finishSale(order, inventory, receipt);
     printReceipt(receipt);
-    order.clear();
     return true;
 }
 
@@ -121,45 +170,52 @@ bool Payment::collectPayment(Receipt& receipt) {
     }
 }
 
-// Prints one money row on the receipt with the amount right-aligned.
-static void printRow(const string& label, double amount, bool negative = false) {
+// Writes one money row on the receipt with the amount right-aligned.
+static void writeRow(ostream& out, const string& label, double amount, bool negative = false) {
     string money = (negative ? "-$" : "$") + to_string_cents(amount);
-    cout << " " << left << setw(20) << label << right << setw(9) << money << "\n";
+    out << " " << left << setw(20) << label << right << setw(9) << money << "\n";
+}
+
+string Payment::formatReceipt(const Receipt& receipt) const {
+    ostringstream out;
+    out << fixed << setprecision(2);
+    out << "==============================\n"
+        << "        GTG Theaters\n"
+        << "      Receipt #" << receipt.receiptNumber << "\n"
+        << "==============================\n";
+    for (const ReceiptLine& line : receipt.lines) {
+        writeRow(out, to_string(line.quantity) + " x " + line.name, line.lineTotal());
+    }
+    out << "------------------------------\n";
+    writeRow(out, "Subtotal", receipt.subtotal);
+    for (const Combo& combo : receipt.combos) {
+        writeRow(out, combo.name, combo.discount, true);
+    }
+    writeRow(out, "Tax (7%)", receipt.tax);
+    writeRow(out, "TOTAL", receipt.total);
+    out << "------------------------------\n"
+        << " Paid by " << receipt.paymentMethod << "\n";
+    if (receipt.paymentMethod == "Cash") {
+        writeRow(out, "Cash tendered", receipt.amountTendered);
+        writeRow(out, "Change", receipt.change);
+    }
+    out << "==============================\n"
+        << "   Thanks for visiting GTG!\n"
+        << "==============================\n";
+    return out.str();
 }
 
 void Payment::printReceipt(const Receipt& receipt) const {
-    cout << fixed << setprecision(2);
-    cout << "\n==============================\n"
-         << "        GTG Theaters\n"
-         << "      Receipt #" << receipt.receiptNumber << "\n"
-         << "==============================\n";
-    for (const ReceiptLine& line : receipt.lines) {
-        printRow(to_string(line.quantity) + " x " + line.name, line.lineTotal());
-    }
-    cout << "------------------------------\n";
-    printRow("Subtotal", receipt.subtotal);
-    for (const Combo& combo : receipt.combos) {
-        printRow(combo.name, combo.discount, true);
-    }
-    printRow("Tax (7%)", receipt.tax);
-    printRow("TOTAL", receipt.total);
-    cout << "------------------------------\n"
-         << " Paid by " << receipt.paymentMethod << "\n";
-    if (receipt.paymentMethod == "Cash") {
-        printRow("Cash tendered", receipt.amountTendered);
-        printRow("Change", receipt.change);
-    }
-    cout << "==============================\n"
-         << "   Thanks for visiting GTG!\n"
-         << "==============================\n";
+    cout << "\n" << formatReceipt(receipt);
 }
 
-void Payment::printSalesReport() const {
-    cout << fixed << setprecision(2);
-    cout << "\n===== End of Session Sales Report =====\n";
+string Payment::formatSalesReport() const {
+    ostringstream out;
+    out << fixed << setprecision(2);
+    out << "===== End of Session Sales Report =====\n";
     if (sales.empty()) {
-        cout << "No sales this session.\n";
-        return;
+        out << "No sales this session.\n";
+        return out.str();
     }
 
     double subtotal = 0, discounts = 0, tax = 0, revenue = 0, cash = 0, card = 0;
@@ -187,16 +243,21 @@ void Payment::printSalesReport() const {
         }
     }
 
-    cout << "Transactions:      " << sales.size() << "\n"
-         << "Items sold:        " << itemsSold << "\n"
-         << "Sales before tax:  $" << subtotal << "\n"
-         << "Combo discounts:  -$" << discounts << "\n"
-         << "Tax collected:     $" << tax << "\n"
-         << "Total revenue:     $" << revenue << "\n"
-         << "  Cash:            $" << cash << "\n"
-         << "  Card:            $" << card << "\n"
-         << "Best seller:       " << bestSeller << " (" << bestCount << " sold)\n"
-         << "=======================================\n";
+    out << "Transactions:      " << sales.size() << "\n"
+        << "Items sold:        " << itemsSold << "\n"
+        << "Sales before tax:  $" << subtotal << "\n"
+        << "Combo discounts:  -$" << discounts << "\n"
+        << "Tax collected:     $" << tax << "\n"
+        << "Total revenue:     $" << revenue << "\n"
+        << "  Cash:            $" << cash << "\n"
+        << "  Card:            $" << card << "\n"
+        << "Best seller:       " << bestSeller << " (" << bestCount << " sold)\n"
+        << "=======================================\n";
+    return out.str();
+}
+
+void Payment::printSalesReport() const {
+    cout << "\n" << formatSalesReport();
 }
 
 // Reads a whole number. Returns 0 (cancel) if input ends.
