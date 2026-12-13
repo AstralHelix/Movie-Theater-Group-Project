@@ -81,7 +81,7 @@ string Drink::getSize() const {return size;}
 string Drink::getSodaType() const {return sodaType;}
 
 string Drink::getDisplayText() const {
-    return name + " (" + sodaSize + ") - " + formatPrice(price); // Large Fountain (Large) - $6.50
+    return name + " (" + size + ") - " + formatPrice(price); // Large Fountain (Large) - $6.50
 }
 
 //Constructor - child of ConcessionItem
